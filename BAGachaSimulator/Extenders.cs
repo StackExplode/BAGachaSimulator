@@ -35,4 +35,14 @@ internal static class Extenders
 
         events.RemoveHandler(key!, events[key!]);
     }
+
+    public static double[] ToDoubleArray(this int[] source)
+    {
+        var result = new double[source.Length];
+
+        for (int i = 0; i < source.Length; i++)
+            result[i] = source[i];
+
+        return result;
+    }
 }

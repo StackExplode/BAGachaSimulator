@@ -1,4 +1,5 @@
-﻿using System;
+﻿using BAGachaSimulator.Analyzer;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -117,5 +118,15 @@ internal class TableManager
         double diff_percent = diff / oldval * 100;
         int index = dgv.Rows.Add(num.ToString(), name, newval.ToString("F2"), oldval.ToString("F2"), $"{diff:F2}({diff_percent:F2}%)");
         dgv.Rows[index].Tag = obj;
+    }
+
+    public void AddRow(AnalyzerBase analyzer)
+    {
+        var dgv = datagridview;
+        num++;
+        double diff = analyzer.NewResult - analyzer.OldResult;
+        double diff_percent = diff / analyzer.OldResult * 100;
+        int index = dgv.Rows.Add(num.ToString(), analyzer.Name, analyzer.NewResult.ToString("F2"), analyzer.OldResult.ToString("F2"), $"{diff:F2}({diff_percent:F2}%)");
+        dgv.Rows[index].Tag = analyzer;
     }
 }

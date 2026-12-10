@@ -190,6 +190,7 @@
             btn_run.TabIndex = 0;
             btn_run.Text = "Run!";
             btn_run.UseVisualStyleBackColor = true;
+            btn_run.Click += btn_run_Click;
             // 
             // label1
             // 

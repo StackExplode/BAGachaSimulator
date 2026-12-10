@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using static SkiaSharp.HarfBuzz.SKShaper;
 
 
 namespace BAGachaSimulator;
 internal delegate GachaResult GachaFunc(ref WorkerData data);
+internal delegate bool GachaStopConditionFunc(ref WorkerData data,ref GachaResult result);
 internal class Simulator
 {
     long maxCount;
@@ -29,7 +31,7 @@ internal class Simulator
     };
 
     GachaResult[] results;
-    public ReadOnlySpan<GachaResult> Results => results;
+    public ReadOnlyMemory<GachaResult> Results => results;
 
     public Simulator(long maxCount, int coreCount)
     {
@@ -44,7 +46,7 @@ internal class Simulator
             results[i] = default;
     }
 
-    public async Task Simulate(GachaFunc gacha, bool istwoup)
+    public async Task Simulate(GachaFunc gacha, GachaStopConditionFunc stopConditon)
     {
         if (coreCount == 0)
             coreCount = Environment.ProcessorCount;
@@ -58,16 +60,29 @@ internal class Simulator
                     {
                         var rst = gacha(ref workerData);
                         result.Add(rst);
-                        if(result.Up1Count > 0 && (result.Up2Count > 0 || !istwoup))
+                        result.GachaTotalCount = workerData.GachaCount;
+
+                        if(stopConditon(ref workerData, ref result))
                             break;
-                        else if(result.Up1Count > 0)
-                        {
-                            result.Up2Count = result.Up1Count;
-                            result.Up1Count = 0;
-                        }
+
                     }
-                    result.GachaTotalCount = workerData.GachaCount;
+                    
                 });
+        });
+    }
+
+    public Task Simulate(GachaFunc gacha, bool istwoup)
+    {
+        return  Simulate(gacha, (ref WorkerData workerData, ref GachaResult result) => {
+            if (result.Up1Count > 0 && (result.Up2Count > 0 || !istwoup))
+                return true;
+            else if (result.Up1Count > 0)
+            {
+                result.Up2Count = result.Up1Count;
+                result.Up1Count = 0;
+                workerData.IsFirstUp2 = false;
+            }
+            return false;
         });
     }
 
