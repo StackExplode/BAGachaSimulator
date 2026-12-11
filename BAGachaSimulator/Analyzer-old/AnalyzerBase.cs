@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using BAGachaSimulator;
 
-namespace BAGachaSimulator.Analyzer;
+namespace BAGachaSimulator.Analyzer_old;
 internal abstract class AnalyzerBase
 {
     protected ReadOnlyMemory<GachaResult>  oldSamples;

@@ -5,6 +5,7 @@ using ScottPlot.WinForms;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -12,245 +13,197 @@ namespace BAGachaSimulator;
 internal class Plotter
 {
     FormsPlot formsPlot1;
+    // 1. 抽离为类字段，全局复用
+    private Marker _hoverMarker = null!;
+    private Text _hoverText = null!;
+    private Coordinates? _lastHighlighted;
+
+    // 存放不需要被清空的常驻图元（以后加准星、警戒线等也可以往这里放）
+    private readonly HashSet<IPlottable> _persistentPlottables = new();
+
     public Plotter(FormsPlot formsPlot)
     {
         formsPlot1 = formsPlot;
+        InitPlot();
         formsPlot1.Plot.Legend.Alignment = Alignment.UpperRight;
     }
+    /// <summary>
+    /// 一次性初始化：常驻 UI 图元、图例与交互事件
+    /// </summary>
+    private void InitPlot()
+    {
+        formsPlot1.Plot.ShowLegend();
 
+        // 高亮选中点
+        _hoverMarker = formsPlot1.Plot.Add.Marker(0, 0);
+        _hoverMarker.Shape = MarkerShape.FilledCircle;
+        _hoverMarker.Size = 17;
+        _hoverMarker.LineWidth = 2;
+        _hoverMarker.IsVisible = false;
+
+        // 坐标提示文本
+        _hoverText = formsPlot1.Plot.Add.Text("", 0, 0);
+        _hoverText.LabelAlignment = Alignment.LowerLeft;
+        _hoverText.LabelBold = true;
+        _hoverText.OffsetX = 7;
+        _hoverText.OffsetY = -7;
+        _hoverText.IsVisible = false;
+        _hoverText.FontColor = Colors.Black;
+        _hoverText.LabelBackgroundColor = Colors.White;
+
+        // 注册到常驻白名单
+        _persistentPlottables.Add(_hoverMarker);
+        _persistentPlottables.Add(_hoverText);
+
+        // 事件只绑定一次
+        formsPlot1.MouseMove += FormsPlot1_MouseMove;
+    }
+
+    /// <summary>
+    /// 每次添加曲线时仅处理曲线本身
+    /// </summary>
+    public Scatter DrawScatter(double[] xs, double[] ys, string legendText,ScottPlot.Color? color = null, double smooth = 0.0)
+    {
+        var scatter = formsPlot1.Plot.Add.Scatter(xs, ys, color);
+        scatter.LegendText = legendText;
+        scatter.MarkerSize = 0;
+
+        if (smooth > 0.0)
+        {
+            scatter.Smooth = true;
+            scatter.SmoothTension = smooth;
+            scatter.PathStrategy = new ScottPlot.PathStrategies.QuadHalfPoint();
+        }
+
+        formsPlot1.Refresh();
+
+        return scatter;
+    }
+
+    public Scatter DrawScatter(Coordinates[] coord,string legendText, ScottPlot.Color? color = null, double smooth = 0.0)
+    {
+        var scatter = formsPlot1.Plot.Add.Scatter(coord, color);
+        scatter.LegendText = legendText;
+        scatter.MarkerSize = 0;
+
+        if (smooth > 0.0)
+        {
+            scatter.Smooth = true;
+            scatter.SmoothTension = smooth;
+            scatter.PathStrategy = new ScottPlot.PathStrategies.QuadHalfPoint();
+        }
+
+        formsPlot1.Refresh();
+
+        return scatter;
+    }
+
+    public Scatter DrawScatter<K,V>(IDictionary<K, V> data, string legendText, ScottPlot.Color? color = null, double smooth = 0.0) where K : IBinaryNumber<K> where V : IBinaryNumber<V>
+    {
+        var coords = new Coordinates[data.Count];
+        int idx = 0;
+        foreach (var kv in data)
+        {
+            coords[idx++] = new Coordinates(Convert.ToDouble(kv.Key), Convert.ToDouble(kv.Value));
+        }
+        Array.Sort(coords, (a, b) => a.X.CompareTo(b.X)); // 确保 X 坐标严格递增
+        return DrawScatter(coords, legendText, color, smooth);
+    }
+
+    /// <summary>
+    /// 清空所有数据曲线，但保留常驻的 Marker / Text 等交互元素
+    /// </summary>
     public void Clear()
     {
-        formsPlot1.Plot.Clear();
-        formsPlot1.ClearEventHandlers(nameof(formsPlot1.MouseMove));
+        // 方案一：排除白名单中的常驻元素，移除其余所有图元
+        formsPlot1.Plot.PlottableList.RemoveAll(p => !_persistentPlottables.Contains(p));
+
+        // --- 如果你只想删 Scatter，也可以换成方案二： ---
+        // formsPlot1.Plot.Remove<Scatter>();
+
+        // --- 如果你需要 Clear() 重置调色板等状态，可以换成方案三： ---
+        // formsPlot1.Plot.Clear();
+        // foreach (var p in _persistentPlottables)
+        //     formsPlot1.Plot.Add.Plottable(p);
+
+        // 重置悬停状态，避免清空后画面残留高亮圆点和文字
+        _lastHighlighted = null;
+        _hoverMarker.IsVisible = false;
+        _hoverText.IsVisible = false;
+
         formsPlot1.Refresh();
     }
 
-    public void DrawScatter(double[] xs, double[] ys, string legendText,double smooth = 0.0)
+    private void FormsPlot1_MouseMove(object? sender, MouseEventArgs e)
     {
-        var scatter1 = formsPlot1.Plot.Add.Scatter(xs, ys);
-        scatter1.LegendText = legendText;
-        scatter1.MarkerSize = 0;
-        if (smooth > 0.0)
+        var mousePixel = new Pixel(e.X, e.Y);
+        var mouse = formsPlot1.Plot.GetCoordinates(mousePixel);
+
+        const float maxPixelDistance = 15f;
+        float minPixelDistSq = float.MaxValue;
+
+        DataPoint? selected = null;
+        Scatter? selectedScatter = null;
+
+        var plottables = formsPlot1.Plot.PlottableList;
+        for (int i = 0; i < plottables.Count; i++)
         {
-            scatter1.Smooth = true;
-            scatter1.SmoothTension = smooth;
-            scatter1.PathStrategy = new ScottPlot.PathStrategies.QuadHalfPoint();
+            if (plottables[i] is not Scatter scatter || !scatter.IsVisible)
+                continue;
+
+            var nearest = scatter.Data.GetNearest(
+                mouse, formsPlot1.Plot.LastRender, maxPixelDistance);
+
+            if (!nearest.IsReal)
+                continue;
+
+            var ptPixel = formsPlot1.Plot.GetPixel(nearest.Coordinates);
+            float dx = ptPixel.X - mousePixel.X;
+            float dy = ptPixel.Y - mousePixel.Y;
+            float distSq = dx * dx + dy * dy;
+
+            if (distSq < minPixelDistSq)
+            {
+                minPixelDistSq = distSq;
+                selected = nearest;
+                selectedScatter = scatter;
+            }
         }
-        formsPlot1.Plot.ShowLegend();
-        // 用于高亮选中点
-        var marker = formsPlot1.Plot.Add.Marker(0, 0);
-        marker.Shape = ScottPlot.MarkerShape.FilledCircle;
-        marker.Size = 17;
-        marker.LineWidth = 2;
-        marker.IsVisible = false;
 
-        // 用于显示坐标
-        var text = formsPlot1.Plot.Add.Text("", 0, 0);
-        text.LabelAlignment = ScottPlot.Alignment.LowerLeft;
-        text.LabelBold = true;
-        text.OffsetX = 7;
-        text.OffsetY = -7;
-        text.IsVisible = false;
-        text.FontColor = ScottPlot.Colors.Black;
-        text.LabelBackgroundColor = ScottPlot.Colors.White;
-
-        ScottPlot.Coordinates? lastHighlighted = null;
-
-        formsPlot1.MouseMove += (s, e) =>
+        if (selected.HasValue && selectedScatter is not null)
         {
-            var mousePixel = new ScottPlot.Pixel(e.X, e.Y);
-            var mouse = formsPlot1.Plot.GetCoordinates(mousePixel);
+            var point = selected.Value;
+            if (_hoverMarker.IsVisible && _lastHighlighted == point.Coordinates)
+                return;
 
-            const float maxPixelDistance = 15f;
-            float minPixelDistSq = float.MaxValue;
+            _lastHighlighted = point.Coordinates;
 
-            ScottPlot.DataPoint? selected = null;
-            ScottPlot.Plottables.Scatter? selectedScatter = null;
+            var color = selectedScatter.LineWidth > 0
+                ? selectedScatter.LineColor
+                : selectedScatter.MarkerStyle.FillColor;
 
-            // 直接按索引遍历 Plot 内部列表，零额外分配，自动覆盖运行时新增的所有曲线
-            var plottables = formsPlot1.Plot.PlottableList;
-            for (int i = 0; i < plottables.Count; i++)
-            {
-                if (plottables[i] is not ScottPlot.Plottables.Scatter scatter || !scatter.IsVisible)
-                    continue;
+            _hoverMarker.Location = point.Coordinates;
+            _hoverMarker.MarkerStyle.LineColor = color;
+            _hoverMarker.IsVisible = true;
 
-                var nearest = scatter.Data.GetNearest(
-                    mouse, formsPlot1.Plot.LastRender, maxPixelDistance);
+            _hoverText.Location = point.Coordinates;
+            _hoverText.LabelText = $"{point.X:0}, {point.Y:0.####}";
+            _hoverText.LabelFontColor = color;
+            _hoverText.IsVisible = true;
 
-                if (!nearest.IsReal)
-                    continue;
+            formsPlot1.Plot.MoveToTop(_hoverMarker);
+            formsPlot1.Plot.MoveToTop(_hoverText);
 
-                var ptPixel = formsPlot1.Plot.GetPixel(nearest.Coordinates);
-                float dx = ptPixel.X - mousePixel.X;
-                float dy = ptPixel.Y - mousePixel.Y;
-                float distSq = dx * dx + dy * dy;
-
-                if (distSq < minPixelDistSq)
-                {
-                    minPixelDistSq = distSq;
-                    selected = nearest;
-                    selectedScatter = scatter;
-                }
-            }
-
-            if (selected.HasValue && selectedScatter is not null)
-            {
-                var point = selected.Value;
-                if (marker.IsVisible && lastHighlighted == point.Coordinates)
-                    return;
-
-                lastHighlighted = point.Coordinates;
-
-                // 兼容纯线条（ScatterLine）与纯散点（ScatterPoints）的取色
-                var color = selectedScatter.LineWidth > 0
-                    ? selectedScatter.LineColor
-                    : selectedScatter.MarkerStyle.FillColor;
-
-                marker.Location = point.Coordinates;
-                marker.MarkerStyle.LineColor = color;
-                marker.IsVisible = true;
-
-                text.Location = point.Coordinates;
-                text.LabelText = $"{point.X:0}, {point.Y:0.####}";
-                text.LabelFontColor = color;
-                text.IsVisible = true;
-
-                // 防止运行时后加入的新曲线把提示层遮挡在下面
-                formsPlot1.Plot.MoveToTop(marker);
-                formsPlot1.Plot.MoveToTop(text);
-
-                formsPlot1.Refresh();
-            }
-            else if (marker.IsVisible)
-            {
-                lastHighlighted = null;
-                marker.IsVisible = false;
-                text.IsVisible = false;
-                formsPlot1.Refresh();
-            }
-        };
-        formsPlot1.Refresh();
-    }
-
-    public void DrawScatter(Coordinates[] data, string legendText, double smooth = 0.0)
-    {
-        var scatter1 = formsPlot1.Plot.Add.Scatter(data);
-        scatter1.LegendText = legendText;
-        scatter1.MarkerSize = 0;
-        if (smooth > 0.0)
-        {
-            scatter1.Smooth = true;
-            scatter1.SmoothTension = smooth;
-            scatter1.PathStrategy = new ScottPlot.PathStrategies.QuadHalfPoint();
+            formsPlot1.Refresh();
         }
-        formsPlot1.Plot.ShowLegend();
-        // 用于高亮选中点
-        var marker = formsPlot1.Plot.Add.Marker(0, 0);
-        marker.Shape = ScottPlot.MarkerShape.FilledCircle;
-        marker.Size = 17;
-        marker.LineWidth = 2;
-        marker.IsVisible = false;
-
-        // 用于显示坐标
-        var text = formsPlot1.Plot.Add.Text("", 0, 0);
-        text.LabelAlignment = ScottPlot.Alignment.LowerLeft;
-        text.LabelBold = true;
-        text.OffsetX = 7;
-        text.OffsetY = -7;
-        text.IsVisible = false;
-        text.FontColor = ScottPlot.Colors.Black;
-        text.LabelBackgroundColor = ScottPlot.Colors.White;
-
-        // 鼠标移动事件
-        ScottPlot.Coordinates? lastHighlighted = null;
-
-        formsPlot1.MouseMove += (s, e) =>
+        else if (_hoverMarker.IsVisible)
         {
-            var mousePixel = new ScottPlot.Pixel(e.X, e.Y);
-            var mouse = formsPlot1.Plot.GetCoordinates(mousePixel);
-
-            const float maxPixelDistance = 15f;
-            float minPixelDistSq = float.MaxValue;
-
-            ScottPlot.DataPoint? selected = null;
-            ScottPlot.Plottables.Scatter? selectedScatter = null;
-
-            // 直接按索引遍历 Plot 内部列表，零额外分配，自动覆盖运行时新增的所有曲线
-            var plottables = formsPlot1.Plot.PlottableList;
-            for (int i = 0; i < plottables.Count; i++)
-            {
-                if (plottables[i] is not ScottPlot.Plottables.Scatter scatter || !scatter.IsVisible)
-                    continue;
-
-                var nearest = scatter.Data.GetNearest(
-                    mouse, formsPlot1.Plot.LastRender, maxPixelDistance);
-
-                if (!nearest.IsReal)
-                    continue;
-
-                var ptPixel = formsPlot1.Plot.GetPixel(nearest.Coordinates);
-                float dx = ptPixel.X - mousePixel.X;
-                float dy = ptPixel.Y - mousePixel.Y;
-                float distSq = dx * dx + dy * dy;
-
-                if (distSq < minPixelDistSq)
-                {
-                    minPixelDistSq = distSq;
-                    selected = nearest;
-                    selectedScatter = scatter;
-                }
-            }
-
-            if (selected.HasValue && selectedScatter is not null)
-            {
-                var point = selected.Value;
-                if (marker.IsVisible && lastHighlighted == point.Coordinates)
-                    return;
-
-                lastHighlighted = point.Coordinates;
-
-                // 兼容纯线条（ScatterLine）与纯散点（ScatterPoints）的取色
-                var color = selectedScatter.LineWidth > 0
-                    ? selectedScatter.LineColor
-                    : selectedScatter.MarkerStyle.FillColor;
-
-                marker.Location = point.Coordinates;
-                marker.MarkerStyle.LineColor = color;
-                marker.IsVisible = true;
-
-                text.Location = point.Coordinates;
-                text.LabelText = $"{point.X:0}, {point.Y:0.####}";
-                text.LabelFontColor = color;
-                text.IsVisible = true;
-
-                // 防止运行时后加入的新曲线把提示层遮挡在下面
-                formsPlot1.Plot.MoveToTop(marker);
-                formsPlot1.Plot.MoveToTop(text);
-
-                formsPlot1.Refresh();
-            }
-            else if (marker.IsVisible)
-            {
-                lastHighlighted = null;
-                marker.IsVisible = false;
-                text.IsVisible = false;
-                formsPlot1.Refresh();
-            }
-        };
-        formsPlot1.Refresh();
+            _lastHighlighted = null;
+            _hoverMarker.IsVisible = false;
+            _hoverText.IsVisible = false;
+            formsPlot1.Refresh();
+        }
     }
-
-    public void Draw2Scatters(double[] xs, double[] ys1, double[] ys2, string legendText1, string legendText2, double smooth = 0.0)
-    {
-        DrawScatter(xs, ys1, legendText1, smooth);
-        DrawScatter(xs, ys2, legendText2, smooth);
-    }
-
-    readonly struct CoordinatesXComparer : IComparer<ScottPlot.Coordinates>
-    {
-        public int Compare(ScottPlot.Coordinates a, ScottPlot.Coordinates b) => a.X.CompareTo(b.X);
-    }
-
 
 
     /// <summary>

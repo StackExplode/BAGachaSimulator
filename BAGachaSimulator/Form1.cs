@@ -1,4 +1,4 @@
-using BAGachaSimulator.Analyzer;
+using BAGachaSimulator.Analyzer_old;
 using ScottPlot;
 
 namespace BAGachaSimulator
@@ -35,14 +35,13 @@ namespace BAGachaSimulator
         private void button1_Click(object sender, EventArgs e)
         {
             double[] xs = { 1, 2, 3, 4, 5 };
-
             double[] ys1 = { 1, 4, 9, 16, 25 };
             double[] ys2 = { 2, 3, 5, 7, 11 };
             formsPlot1.MouseMove += (_, _) => { };
 
             Plotter plot = new Plotter(this.formsPlot1);
             plot.Clear();
-            plot.Draw2Scatters(xs, ys1, ys2, "≤‚ ‘1", "≤‚ ‘2");
+            //plot.Draw2Scatters(xs, ys1, ys2, "≤‚ ‘1", "≤‚ ‘2");
         }
 
         private void button2_Click(object sender, EventArgs e)

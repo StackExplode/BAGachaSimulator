@@ -59,7 +59,7 @@ internal class Simulator
                     while (true)
                     {
                         var rst = gacha(ref workerData);
-                        result.Add(rst);
+                        result += rst;
                         result.GachaTotalCount = workerData.GachaCount;
 
                         if(stopConditon(ref workerData, ref result))
@@ -78,8 +78,9 @@ internal class Simulator
                 return true;
             else if (result.Up1Count > 0)
             {
+                var temp = result.Up2Count;
                 result.Up2Count = result.Up1Count;
-                result.Up1Count = 0;
+                result.Up1Count = temp;
                 workerData.IsFirstUp2 = false;
             }
             return false;
@@ -213,6 +214,11 @@ struct GachaResult
         this.Star2Count += r.Star2Count;
         this.Star1Count += r.Star1Count;
         this.GachaTotalCount += r.GachaTotalCount;
+    }
+
+    public void operator +=(in GachaResult r)
+    {
+        this.Add(r);
     }
 
     public int MesuPigStoneCount

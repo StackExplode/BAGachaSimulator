@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BAGachaSimulator.Analyzer;
+namespace BAGachaSimulator.Analyzer_old;
 
 internal class MesuPigStoneAnalyzer : AnalyzerBase
 {
@@ -55,7 +55,7 @@ internal class MesuPigStoneAnalyzer : AnalyzerBase
 
     protected override void _DrawPlot(Plotter plotter)
     {
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_old), "旧抽卡机制", 0);
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_new), "新抽卡机制", 0);
+        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_old), "旧抽卡机制");
+        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_new), "新抽卡机制");
     }
 }

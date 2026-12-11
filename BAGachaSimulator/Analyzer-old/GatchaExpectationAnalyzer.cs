@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace BAGachaSimulator.Analyzer;
+namespace BAGachaSimulator.Analyzer_old;
 
 internal class GatchaExpectationAnalyzer : AnalyzerBase
 {
@@ -38,8 +38,8 @@ internal class GatchaExpectationAnalyzer : AnalyzerBase
     }
     protected override void _DrawPlot(Plotter plotter)
     {
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_old), "旧抽卡机制", 0);
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_new), "新抽卡机制", 0);
+        plotter.DrawScatter(Y_old, "旧抽卡机制");
+        plotter.DrawScatter(Y_new, "新抽卡机制");
     }
 }
 
@@ -98,7 +98,7 @@ internal class GatchaExpectationAnalyzerEx : AnalyzerBase
     }
     protected override void _DrawPlot(Plotter plotter)
     {
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_old), "旧抽卡机制", 0);
-        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_new), "新抽卡机制", 0);
+        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_old), "旧抽卡机制");
+        plotter.DrawScatter(Plotter.ToSmoothDistributionCurve(Y_new), "新抽卡机制");
     }
 }
