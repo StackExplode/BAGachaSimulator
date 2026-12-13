@@ -1,5 +1,8 @@
+using BAGachaSimulator.Analyzer;
 using BAGachaSimulator.Analyzer_old;
+using BAGachaSimulator.AnalyzeStates;
 using ScottPlot;
+using System.Runtime.CompilerServices;
 
 namespace BAGachaSimulator
 {
@@ -8,24 +11,37 @@ namespace BAGachaSimulator
         TableManager tableManager;
         Plotter plotter;
 
+        
+
         public Form1()
         {
             InitializeComponent();
             tableManager = new TableManager(this.dataGridView1);
             plotter = new Plotter(this.formsPlot1);
-            string font = ScottPlot.Fonts.Detect("中文测试");
-            formsPlot1.Plot.Legend.FontName = font;
             tableManager.RowAnalyzeButtonClick += TableManager_RowAnalyzeButtonClick;
+            cmb_analyze.BindEnum<AnalyzeType>();
+            cmb_analyze.SelectedIndexChanged += Cmb_analyze_SelectedIndexChanged;
 
         }
 
-        Guid currentPlotkey = Guid.Empty;
+        private void Cmb_analyze_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if(stage is not null && cmb_analyze.SelectedIndex > -1)
+            {
+                cmb_analyze.Enabled = false;
+                AnalyzeType type = (AnalyzeType)cmb_analyze.SelectedValue;
+                stage.FilterDisplay(type);
+                cmb_analyze.Enabled = true;
+            }
+        }
+
+        object currentPlotObj = null;
         private void TableManager_RowAnalyzeButtonClick(DataGridViewRow row, object? tag)
         {
-            AnalyzerBase analyzer = tag as AnalyzerBase;
+            IAnalyzer? analyzer = tag as IAnalyzer;
             if (analyzer != null)
             {
-                analyzer.DrawPlot(plotter,ref currentPlotkey);   
+                analyzer.DrawPlot(plotter,ref currentPlotObj);   
                 analyzer.RenderRTF(this.richTextBox1);
                 formsPlot1.Plot.Axes.AutoScale();
                 formsPlot1.Refresh();
@@ -52,39 +68,32 @@ namespace BAGachaSimulator
             tm.AddRow("ccc", 5, 5);
         }
 
+
+        AnalyzeStage stage;
+        Simulator sim_old, sim_new;
         private async void btn_run_Click(object sender, EventArgs e)
         {
-            groupBox1.Enabled = false;
+            groupBox1.Enabled = cmb_analyze.Enabled = false;
 
             long maxCount = long.Parse(this.txt_tcnt.Text) * 10000;
             int cores = int.Parse(this.txt_cores.Text);
 
-            Simulator sim_old = new Simulator(maxCount, cores);
-            Simulator sim_new = new Simulator(maxCount, cores);
+            sim_old = new Simulator(maxCount, cores);
+            sim_new = new Simulator(maxCount, cores);
 
             lbl_status.Text = "正在模拟旧抽卡机制...";
             await sim_old.Simulate(Simulator.Gacha10Ren_Normal_Old, true);
             lbl_status.Text = "正在模拟新抽卡机制...";
             await sim_new.Simulate(Simulator.Gacha10Ren_Normal_New, true);
-            lbl_status.Text = "模拟完毕正在分析数据...";
-
-            tableManager.Clear();
-
-            AnalyzerBase[] aly = 
-            [
-                new GatchaExpectationAnalyzer(sim_old.Results, sim_new.Results),
-                new GatchaExpectationAnalyzerEx(sim_old.Results, sim_new.Results),
-                new MesuPigStoneAnalyzer(sim_old.Results, sim_new.Results),
-            ];
+            lbl_status.Text = "模拟抽奖完毕，正在分析数据...";
             
-            foreach(var a in aly)
-            {
-                await a.AnalyzeAsync();
-                tableManager.AddRow(a);
-            }
+            stage = new AnalyzeStage(tableManager, sim_old.Results, sim_new.Results, cores);
+            stage.InitAnalyzers();
+            await stage.Analyze();
+            cmb_analyze.ForceSelectIndex(0);
 
             lbl_status.Text = "就绪";
-            groupBox1.Enabled = true;
+            groupBox1.Enabled = cmb_analyze.Enabled = true;
         }
     }
 }

@@ -1,4 +1,5 @@
-﻿using BAGachaSimulator.Analyzer_old;
+﻿using BAGachaSimulator.Analyzer;
+using BAGachaSimulator.Analyzer_old;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -76,7 +77,7 @@ internal class TableManager
 
         // 列定义
         string[] headers = { "No.", "项目", "新机制", "旧机制","差值", "操作" };
-        int[] widths = { 40, 150, 80, 80,120, 50 };
+        int[] widths = { 40, 160, 90, 90,130, 50 };
 
         for (int i = 0; i < 5; i++)
         {
@@ -129,4 +130,13 @@ internal class TableManager
         int index = dgv.Rows.Add(num.ToString(), analyzer.Name, analyzer.NewResult.ToString("F2"), analyzer.OldResult.ToString("F2"), $"{diff:F2}({diff_percent:F2}%)");
         dgv.Rows[index].Tag = analyzer;
     }
+
+    public void AddRow(IAnalyzer analyzer)
+    {
+        var dgv = datagridview;
+        num++;
+        int index = dgv.Rows.Add(num.ToString(), analyzer.AnalyzerName, analyzer.NewResult, analyzer.OldResult, analyzer.Diff);
+        dgv.Rows[index].Tag = analyzer;
+    }
+
 }
