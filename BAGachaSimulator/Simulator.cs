@@ -1,6 +1,7 @@
 ﻿using BAGachaSimulator.Analyzer;
 using Fractions;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -12,7 +13,7 @@ using static SkiaSharp.HarfBuzz.SKShaper;
 namespace BAGachaSimulator;
 internal delegate GachaResult GachaFunc(ref WorkerData data);
 internal delegate bool GachaStopConditionFunc(ref WorkerData data,ref GachaResult result);
-internal class Simulator
+internal class Simulator : IDisposable
 {
     public static int HistoricalStar3Students { get; set; } = 100;
     public static int HistoricalFesStudent { get; set; } = 8;
@@ -63,16 +64,15 @@ internal class Simulator
         SmallPittyRates_Fes = BuildProbabilityThresholds([pitty_up1, pitty_up2, pitty_fes_old, pitty_star3]);
     }
 
-    GachaResult[] results;
-    public ReadOnlyMemory<GachaResult> Results => results;
+    NativeArray<GachaResult> results;
+    public ReadOnlyMemory<GachaResult> Results => results.Memory;
 
     public Simulator(long maxCount, int coreCount)
     {
         this.maxCount = maxCount;
         this.coreCount = coreCount;
-        results = new GachaResult[maxCount];
+        results = new NativeArray<GachaResult>(maxCount);
     }
-
 
     public static int[] BuildProbabilityThresholds(IReadOnlyList<Fraction> probabilities)
     {
@@ -134,11 +134,11 @@ internal class Simulator
         return thresholds;
     }
 
-    public void ClearResults()
-    {
-        for (int i = 0; i < results.Length; i++)
-            results[i] = default;
-    }
+    //public void ClearResults()
+    //{
+    //    for (int i = 0; i < results.Length; i++)
+    //        results[i] = default;
+    //}
 
     public async Task Simulate(GachaFunc gacha, GachaStopConditionFunc stopConditon)
     {
@@ -229,6 +229,123 @@ internal class Simulator
         return rst;
     }
 
+    public static GachaResult Gacha10Ren_Fes_Old(ref WorkerData data)
+    {
+        GachaResult rst = new GachaResult();
+        for (int i = 1; i <= 10; i++)
+        {
+            int rnd = data.random.Next(GachaRates_Fes[^1]);
+            if (rnd < GachaRates_Fes[0]) //当期Up
+            {
+                rst.Up1Count++;
+                rst.UpCharaShardFix += 70;
+                rst.Up1AppearLast = i;
+            }
+            else if (rnd < GachaRates_Fes[1]) //当期非Up
+            {
+                if (data.IsFirstUp2)
+                {
+                    rst.UpCharaShardFix -= 30; //首次歪出非up当期，不给碎片
+                    data.IsFirstUp2 = false;
+                }
+                rst.Up2Count++;
+            }
+            else if (rnd < GachaRates_Fes[2]) //歪往期Fes
+            {
+                rst.FesOtherCount++;
+            }
+            else if (rnd < GachaRates_Fes[3]) //歪常驻3星
+            {
+                rst.Star3Count++;
+            }
+            else if (rnd < GachaRates_Fes[4] //歪2星
+                || i == 10) //十连最后必出2星以上
+            {
+                rst.Star2Count++;
+            }
+            else //歪1星
+            {
+                rst.Star1Count++;
+            }
+        }
+        data.PittyCount += 10;
+        data.GachaCount += 10;
+        if (data.PittyCount >= 200)
+        {
+            if (rst.Up1Count > 0)
+                rst.Up2Count++;
+            else
+                rst.Up1Count++;
+            rst.UpCharaShardFix += 70; //只要消费保底就必然是up给碎片
+            data.PittyCount -= 200;
+        }
+        return rst;
+    }
+
+    public static GachaResult Gacha10Ren_Fes_New(ref WorkerData data)
+    {
+        GachaResult rst = new GachaResult();
+        for (int i = 1; i <= 10; i++)
+        {
+            int pitty = 0, rnd = 0;
+            if (data.PittyCount == 99)
+            {
+                pitty = 1;
+                rnd = data.random.Next(SmallPittyRates_Fes[^1]);
+            }
+            else if (data.PittyCount == 199)
+                pitty = 2;
+            else
+                rnd = data.random.Next(GachaRates_Fes[^1]);
+
+            if ((pitty == 0 && rnd < GachaRates_Fes[0]) || //当期Up
+                pitty == 2 || //新大保底
+                (pitty == 1 && rnd < SmallPittyRates_Fes[0])) //新小保底成功
+            {
+                rst.Up1Count++;
+                rst.UpCharaShardFix += 70;
+                rst.Up1AppearLast = i;
+                data.PittyCount = 0;
+            }
+            else if ((pitty == 0 && rnd < GachaRates_Fes[1]) || //当期非Up
+                (pitty == 1 && rnd < SmallPittyRates_Fes[1])) //新小保底歪当期非Up
+            {
+                if (data.IsFirstUp2)
+                {
+                    rst.UpCharaShardFix -= 30; //首次歪出非up当期，不给碎片
+                    data.IsFirstUp2 = false;
+                }
+                rst.Up2Count++;
+                data.PittyCount++;
+            }
+            else if ((pitty == 0 && rnd < GachaRates_Fes[2]) || //歪往期Fes
+                (pitty == 1 && rnd < SmallPittyRates_Fes[2])) //新小保底歪往期Fes
+            {
+                rst.FesOtherCount++;
+                data.PittyCount++;
+            }
+            else if ((pitty == 0 && rnd < GachaRates_Fes[3]) || //歪常驻3星
+                pitty == 1) //新小保底歪常驻3星
+            {
+                rst.Star3Count++;
+                data.PittyCount++;
+            }
+            else if (rnd < GachaRates_Fes[4] //歪2星
+                || i == 10) //十连最后必出2星以上
+            {
+                rst.Star2Count++;
+                data.PittyCount++;
+            }
+            else //歪1星
+            {
+                rst.Star1Count++;
+                data.PittyCount++;
+            }
+        }
+        data.GachaCount += 10;
+        return rst;
+    }
+
     public static GachaResult Gacha10Ren_Normal_New(ref WorkerData data)
     {
         GachaResult rst = new GachaResult();
@@ -288,6 +405,76 @@ internal class Simulator
         data.GachaCount += 10;
         return rst;
     }
+
+    public async Task OutportToFile(string fname)
+    {
+        using (var fs = new FileStream(fname, FileMode.Create, FileAccess.Write))
+        {
+            using (var sw = new StreamWriter(fs, Encoding.UTF8))
+            {
+                long i = 1;
+                await sw.WriteLineAsync("No,Up1AppearLast,Up1Count,Up2Count,UpCharaShardFix,FesOtherCount,Star3Count,Star2Count,Star1Count,GachaTotalCount,LastPollSwapPoint");
+                foreach (var r in results)
+                {
+                    await sw.WriteLineAsync(i++ + "," + r.ToCSVRow());
+                }
+            }
+        }
+    }
+
+    public async Task ImportFromFile(string fname, string spliter = ",")
+    {
+        using (var fs = new FileStream(fname, FileMode.Open, FileAccess.Read))
+        {
+            using (var sr = new StreamReader(fs, Encoding.UTF8))
+            {
+                long i = 0;
+                string? line;
+                while ((line = await sr.ReadLineAsync()) != null)
+                {
+                    if (i == 0)
+                    {
+                        i++;
+                        continue;
+                    }
+                    var parts = line.Split(spliter);
+                    if (parts.Length < 11)
+                        throw new Exception($"Invalid data format at line {i + 1}.");
+                    results[i] = new GachaResult
+                    {
+                        Up1AppearLast = int.Parse(parts[1]),
+                        Up1Count = int.Parse(parts[2]),
+                        Up2Count = int.Parse(parts[3]),
+                        UpCharaShardFix = int.Parse(parts[4]),
+                        FesOtherCount = int.Parse(parts[5]),
+                        Star3Count = int.Parse(parts[6]),
+                        Star2Count = int.Parse(parts[7]),
+                        Star1Count = int.Parse(parts[8]),
+                        GachaTotalCount = int.Parse(parts[9]),
+                        LastPollSwapPoint = int.Parse(parts[10])
+                    };
+                    i++;
+                }
+            }
+        }
+    }
+
+    public void ClearResults() => results?.Clear();
+
+    public void ClearData()
+    {
+        results?.Dispose(); // 物理内存瞬间归还 OS，无需 GC.Collect()
+        results = null;
+    }
+
+    public void Dispose()
+    {
+        ClearData();
+        GC.SuppressFinalize(this);
+    }
+
+    // 关键连坐：哪怕没手动调 ClearData，只要 Simulator 离开作用域被回收，立刻强杀底层大内存
+    ~Simulator() => results?.Dispose();
 }
 
 struct GachaResult
@@ -336,7 +523,7 @@ struct GachaResult
         this.Add(r);
     }
 
-    public int MesuPigStoneCount => (Up1Count + Up2Count + Star3Count) * 50 +
+    public int MesuPigStoneCount => (Up1Count + Up2Count + Star3Count + FesOtherCount) * 50 +
                                     Star2Count * 10 +
                                     Star1Count * 1 -
                                     (Up2Count > 0 ? 100 : 50);
@@ -383,6 +570,11 @@ struct GachaResult
         if (totalGacha >= 200)
             cnt += fun(totalGacha - 200);
         return cnt;
+    }
+
+    public string ToCSVRow()
+    {
+        return $"{Up1AppearLast},{Up1Count},{Up2Count},{UpCharaShardFix},{FesOtherCount},{Star3Count},{Star2Count},{Star1Count},{GachaTotalCount},{LastPollSwapPoint}";
     }
 }
 

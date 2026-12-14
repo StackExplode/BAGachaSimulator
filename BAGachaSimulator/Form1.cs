@@ -74,17 +74,23 @@ namespace BAGachaSimulator
         private async void btn_run_Click(object sender, EventArgs e)
         {
             groupBox1.Enabled = cmb_analyze.Enabled = false;
+            dataGridView1.Rows.Clear();
 
             long maxCount = long.Parse(this.txt_tcnt.Text) * 10000;
             int cores = int.Parse(this.txt_cores.Text);
+            
+            sim_old?.Dispose();
+            sim_new?.Dispose();
+            GC.Collect();
 
             sim_old = new Simulator(maxCount, cores);
             sim_new = new Simulator(maxCount, cores);
 
+            
             lbl_status.Text = "正在模拟旧抽卡机制...";
-            await sim_old.Simulate(Simulator.Gacha10Ren_Normal_Old, true);
+            await sim_old.Simulate(Simulator.Gacha10Ren_Fes_Old, false);
             lbl_status.Text = "正在模拟新抽卡机制...";
-            await sim_new.Simulate(Simulator.Gacha10Ren_Normal_New, true);
+            await sim_new.Simulate(Simulator.Gacha10Ren_Fes_New, false);
             lbl_status.Text = "模拟抽奖完毕，正在分析数据...";
             
             stage = new AnalyzeStage(tableManager, sim_old.Results, sim_new.Results, cores);

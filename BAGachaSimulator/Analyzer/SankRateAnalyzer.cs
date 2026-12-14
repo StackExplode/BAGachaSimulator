@@ -24,10 +24,7 @@ internal class SankRateAnalyzer<T> : NumberAnalyzer<double> where T : INumber<T>
 
     Dictionary<T,double> old_sank, new_sank; //沉船率
 
-    private static double ComputeSankTopB(
-    IDictionary<T, int> freqDict,
-    Dictionary<T, double> sankOut,
-    int batchSize)
+    public static double ComputeSankTopB(IDictionary<T, int> freqDict, Dictionary<T, double> sankOut, int batchSize)
     {
         sankOut.Clear();
         int count = freqDict.Count;
@@ -112,31 +109,18 @@ internal class SankRateAnalyzer<T> : NumberAnalyzer<double> where T : INumber<T>
     }
     protected override void _Analyze()
     {
-        int old_len = freq.OldResult.Count;
-        int new_len = freq.NewResult.Count;
-        OldResult = NewResult = 0;
-        long old =0, @new = 0;
-        long old_sum = freq.OldResult.Values.Sum();
-        long new_sum = freq.NewResult.Values.Sum();
+        ComputeSankTopB(freq.OldResult, old_sank, 100);
+        ComputeSankTopB(freq.NewResult, new_sank, 100);
 
-        int i = 0;
-        foreach(var kv in freq.OldResult)
-        {
-            old += kv.Value;
-            double sank = 1 - (double)old / old_sum;
-            old_sank[kv.Key] = sank;
-            i++;
-            OldResult += (sank - OldResult) / i;
-        }
+        NewResult = OldResult = 0;
 
-        i = 0;
-        foreach (var kv in freq.NewResult)
-        {
-            @new += kv.Value;
-            new_sank[kv.Key] = 1 - (double)@new / new_sum;
-            i++;
-            NewResult += (new_sank[kv.Key] - NewResult) / i;
-        }
+        foreach(double i in old_sank.Values)
+            OldResult += i;
+        OldResult /= old_sank.Count;
+
+        foreach (double i in new_sank.Values)
+            NewResult += i;
+        NewResult /= new_sank.Count;
 
     }
 

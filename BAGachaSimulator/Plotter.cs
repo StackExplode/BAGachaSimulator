@@ -76,26 +76,48 @@ internal class Plotter
 
         // 2. 注册自定义的左键双击响应
         var openInNewWindow = new DoubleClickResponse(
-        StandardMouseButtons.Left,
-        (plotControl, pixel) =>
+    StandardMouseButtons.Left,
+    (plotControl, pixel) =>
+    {
+        if (plotControl is not FormsPlot ownerPlot)
+            return;
+
+        // 脱离当前鼠标事件回调栈后再模态弹窗，避免丢失 MouseUp 状态
+        ownerPlot.BeginInvoke(() =>
         {
-            var popupPlot = new FormsPlot { Dock = DockStyle.Fill };
-            popupPlot.Reset(plotControl.Plot);
+            Plot sharedPlot = ownerPlot.Plot;
 
-            // 绑定同一套 MouseMove 逻辑
-            popupPlot.MouseMove += FormsPlot1_MouseMove;
-            popupPlot.MouseEnter += (s, e) => popupPlot.Refresh();
-            popupPlot.UserInputProcessor.DoubleLeftClickBenchmark(false);
-
-            var popupForm = new Form
+            using var popupForm = new Form
             {
                 Text = "独立图表窗口",
                 Size = new Size(1000, 600),
                 StartPosition = FormStartPosition.CenterParent
             };
+
+            var popupPlot = new FormsPlot { Dock = DockStyle.Fill };
+            popupPlot.Reset(sharedPlot); // 此处会将 sharedPlot.PlotControl 改为 popupPlot
+
+            popupPlot.MouseMove += FormsPlot1_MouseMove;
+            popupPlot.MouseEnter += (s, e) => popupPlot.Refresh();
+            popupPlot.UserInputProcessor.DoubleLeftClickBenchmark(false);
+
             popupForm.Controls.Add(popupPlot);
-            popupForm.ShowDialog();
+
+            try
+            {
+                popupForm.ShowDialog(ownerPlot.FindForm());
+            }
+            finally
+            {
+                popupPlot.MouseMove -= FormsPlot1_MouseMove;
+
+                // 关键：归还 PlotControl 所有权，并同步 DPI 缩放与 LastRender
+                sharedPlot.PlotControl = ownerPlot;
+                sharedPlot.ScaleFactor = ownerPlot.DisplayScale;
+                ownerPlot.Refresh();
+            }
         });
+    });
 
         formsPlot1.UserInputProcessor.UserActionResponses.Add(openInNewWindow);
     }
@@ -759,5 +781,19 @@ internal class Plotter
         plot.Axes.Margins(bottom: 0, top: 0.15);
 
         return barPlot;
+    }
+
+    public void DrawCircle(
+    double x,
+    double y,
+    ScottPlot.Color color,
+    float size = 7)
+    {
+        var plot = formsPlot1.Plot;
+
+        var marker = plot.Add.Marker(x, y);
+        marker.Shape = ScottPlot.MarkerShape.OpenCircle;
+        marker.Color = color;
+        marker.Size = size;
     }
 }
