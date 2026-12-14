@@ -12,12 +12,12 @@ internal class SegCountAnalyzer<T> : AnalyzerBase<double[]> where T : INumber<T>
     public override double[] Diff => null;
 
 
-    IAnalyzer<MyDictionary<T, int>> freq;
+    IAnalyzer<IDictionary<T, int>> freq;
     T[] segpoits_old;
     T[] segpoits_new;
     double[] segpoits_per;
 
-    public SegCountAnalyzer(IAnalyzer<MyDictionary<T, int>> freq, T[] segpoints_old, T[] segpoints_new)
+    public SegCountAnalyzer(IAnalyzer<IDictionary<T, int>> freq, T[] segpoints_old, T[] segpoints_new)
     {
         this.freq = freq;
         this.segpoits_old = segpoints_old;
@@ -27,14 +27,14 @@ internal class SegCountAnalyzer<T> : AnalyzerBase<double[]> where T : INumber<T>
         AddDependency(freq);
     }
 
-    public SegCountAnalyzer(IAnalyzer<MyDictionary<T, int>> freq, double[] segpoints)  
+    public SegCountAnalyzer(IAnalyzer<IDictionary<T, int>> freq, double[] segpoints)  
     {
         this.freq = freq;
         this.segpoits_per = segpoints;
         AddDependency(freq);
     }
 
-    public static T[] GetPercentilePoints(IReadOnlyDictionary<T, int> frequencyMap,double[] percentiles)
+    public static T[] GetPercentilePoints(IDictionary<T, int> frequencyMap,double[] percentiles)
     {
         ArgumentNullException.ThrowIfNull(frequencyMap);
         ArgumentNullException.ThrowIfNull(percentiles);

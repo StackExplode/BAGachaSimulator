@@ -9,16 +9,16 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.Analyzer;
 
-internal class IntFreqencyAnalyzer<K> : AnalyzerBase<MyDictionary<int, int>> 
+internal class IntFreqencyAnalyzer<K> : AnalyzerBase<IDictionary<int, int>> 
 {
-    public override MyDictionary<int, int> Diff => null;
+    public override IDictionary<int, int> Diff => null;
 
     public override string AnalyzerName { get; set; } = "整数频度分析";
 
     public override bool IsHidden => true;
 
     ReadOnlyDataAccessory<int, K> oldSamples, newSamples;
-    MyDictionary<int, int> old, @new;
+    IDictionary<int, int> old, @new;
 
     public IntFreqencyAnalyzer(ReadOnlyMemory<K> oldSamples,
         ReadOnlyMemory<K> newSamples,
@@ -28,8 +28,8 @@ internal class IntFreqencyAnalyzer<K> : AnalyzerBase<MyDictionary<int, int>>
     {
         this.oldSamples = new ReadOnlyDataAccessory<int, K>(oldSamples, expr1);
         this.newSamples = new ReadOnlyDataAccessory<int, K>(newSamples, expr2 ?? expr1);
-        old = OldResult = new();
-        @new = NewResult = new();
+        old = OldResult = new MyDictionary<int,int>();
+        @new = NewResult = new MyDictionary<int, int>();
     }
 
     public override void RenderRTF(RichTextBox rich)
@@ -37,12 +37,12 @@ internal class IntFreqencyAnalyzer<K> : AnalyzerBase<MyDictionary<int, int>>
         
     }
 
-    protected override string ToDiffString(MyDictionary<int, int> diff)
+    protected override string ToDiffString(IDictionary<int, int> diff)
     {
         return "";
     }
 
-    protected override string ToResultString(MyDictionary<int, int> result)
+    protected override string ToResultString(IDictionary<int, int> result)
     {
         return "";
     }

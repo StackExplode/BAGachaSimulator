@@ -11,9 +11,9 @@ internal class QuantileAnalyzer : AnalyzerBase<double[]>
     double[] diff;
     public override double[] Diff => diff;
     double[] quan;
-    IAnalyzer<MyDictionary<int, int>> freq;
+    IAnalyzer<IDictionary<int, int>> freq;
     FrequencyQuantileCalculator calc_old,calc_new;
-    public QuantileAnalyzer(IAnalyzer<MyDictionary<int,int>> freq, double[] q)
+    public QuantileAnalyzer(IAnalyzer<IDictionary<int,int>> freq, double[] q)
     {
         this.freq = freq;
         this.quan = q;
@@ -65,7 +65,7 @@ internal class QuantileAnalyzer : AnalyzerBase<double[]>
 
 internal class BoxLineAnalyzer : QuantileAnalyzer
 {
-    public BoxLineAnalyzer(IAnalyzer<MyDictionary<int, int>> freq) : base(freq, [0, 0.25, 0.5, 0.75, 1])
+    public BoxLineAnalyzer(IAnalyzer<IDictionary<int, int>> freq) : base(freq, [0, 0.25, 0.5, 0.75, 1])
     {
     }
 
@@ -82,7 +82,7 @@ internal class BoxLineWithMeanAnalyzer : BoxLineAnalyzer
 {
     IAnalyzer<double> meanAnalyzer;
 
-    public BoxLineWithMeanAnalyzer(IAnalyzer<MyDictionary<int, int>> freq, IAnalyzer<double> meanAnalyzer) : base(freq)
+    public BoxLineWithMeanAnalyzer(IAnalyzer<IDictionary<int, int>> freq, IAnalyzer<double> meanAnalyzer) : base(freq)
     {
         this.meanAnalyzer = meanAnalyzer;
     }
@@ -104,7 +104,7 @@ internal sealed class FrequencyQuantileCalculator
     private readonly long[] _prefixSums;
     public long TotalCount { get; }
 
-    public FrequencyQuantileCalculator(IReadOnlyDictionary<int, int> freqMap)
+    public FrequencyQuantileCalculator(IDictionary<int, int> freqMap)
     {
         // 过滤掉 count <= 0 的项，保证前缀和严格递增（避免 BinarySearch 命中重复值）
         var pairs = freqMap.Where(kv => kv.Value > 0).ToArray();

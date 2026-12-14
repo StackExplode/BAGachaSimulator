@@ -12,6 +12,7 @@ internal class DevideAnalyzer : NumberAnalyzer<double>
 
     IAnalyzer<double> gacha, mesupig;
 
+
     public void SetDependency(IAnalyzer<double> gacha, IAnalyzer<double> mesupig)
     {
         this.gacha = gacha;

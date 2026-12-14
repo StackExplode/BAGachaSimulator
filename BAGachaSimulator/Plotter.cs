@@ -258,7 +258,7 @@ internal class Plotter
     /// <summary>
     /// 将频率分布转换为平滑的分布曲线
     public static ScottPlot.Coordinates[] ToSmoothDistributionCurve<K, V>(
-    Dictionary<K, V> freq,
+    IDictionary<K, V> freq,
     int windowCount = 60)
     where K : INumber<K>
     where V : INumber<V>
@@ -499,7 +499,7 @@ internal class Plotter
         }
 
         plot.Axes.Bottom.SetTicks(tickPositions, labels);
-        plot.Grid.XAxisStyle.IsVisible = false;
+        //plot.Grid.XAxisStyle.IsVisible = false;
 
         // [新增 3] 有均值标签时加大左侧留白，并显示图例
         double leftMargin = hasAnyMean ? 0.24 : 0.12;

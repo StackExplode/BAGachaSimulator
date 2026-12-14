@@ -125,15 +125,28 @@ internal class AnalyzeStage
         star1_pergacha.SetDependency(mean_gacha_real, mean_1star);
 
         //平均换池点
-        var mean_poolpoint = AddAnalyzer(new MeanAnalyzer<int, GachaResult>(oldResult, newResult, x => x.LastPollSwapPoint), "平均换池点", AnalyzeType.GachaCount);
+        var mean_poolpoint = AddAnalyzer(new MeanAnalyzer<int, GachaResult>(oldResult, newResult, x => x.LastPollSwapPoint), "平均换池点(原始)", AnalyzeType.GachaCount);
+
+        var upside_sd = AddAnalyzer(new SDAnalyzer<int, GachaResult>(oldResult, newResult, x => x.GachaTotalCount, x => x.GachaTotalCountNew,1,200,160), "上偏标准差", AnalyzeType.GachaCount);
+        upside_sd.SetDependency(freq_gacha_real);
+
+        var downside_sd = AddAnalyzer(new SDAnalyzer<int, GachaResult>(oldResult, newResult, x => x.GachaTotalCount, x => x.GachaTotalCountNew, -1, 200, 160), "下偏标准差", AnalyzeType.GachaCount);
+        downside_sd.SetDependency(freq_gacha_real);
 
         var test = AddAnalyzer(new SegCountAnalyzer<int>(freq_gacha_real, [0.1, 0.25, 0.75, 0.9]),"测试", AnalyzeType.GachaCount);
-        test.SetSegNames(["欧皇", "运气好", "凡人", "运气差", "非酋"]);
+        test.SetSegNames(["欧皇\n前10%", "好运", "凡人", "霉运", "非酋"]);
 
         ReadOnlyDataAccessory<int, GachaResult> olddata = new ReadOnlyDataAccessory<int, GachaResult>(oldResult, x => x.GachaTotalCount);
         ReadOnlyDataAccessory<int, GachaResult> newdata = new ReadOnlyDataAccessory<int, GachaResult>(newResult, x => x.GachaTotalCountNew);
         var test2 = AddAnalyzer(new SegMeanAnalyzer<int>(olddata,newdata, [0.1, 0.25, 0.75, 0.9]),"测试", AnalyzeType.GachaCount);
-        test2.SetSegNames(["欧皇", "运气好", "凡人", "运气差", "非酋"]);
+        test2.SetSegNames(["欧皇", "好运", "凡人", "霉运", "非酋"]);
+
+        var sym_rate = AddAnalyzer(new FreeCalculate2Analyzers<double[], double>
+            (test2, mean_gacha_real, (a, b) => {
+                return (a[^1] - b) / (b - a[0]);
+            }),"首尾对称率", AnalyzeType.GachaCount);
+
+        var sank = AddAnalyzer(new SankRateAnalyzer<int>(freq_gacha_real), "沉船率", AnalyzeType.GachaCount);
 
     }
 }

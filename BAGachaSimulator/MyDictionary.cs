@@ -6,9 +6,10 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator;
 
-internal class MyDictionary<TK,TV> : Dictionary<TK,TV>
+internal class MyDictionary<TK,TV> : Dictionary<TK, TV>, IDictionary<TK, TV>, IReadOnlyDictionary<TK, TV>
+    where TK : notnull
 {
-    public new TV this[TK key]
+    public new TV this[TK key] 
     {
         get
         {
