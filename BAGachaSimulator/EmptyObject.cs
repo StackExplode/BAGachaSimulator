@@ -16,3 +16,8 @@ internal class EmptyObject : object
     static EmptyObject Instance = new EmptyObject();
     public static EmptyObject Empty => Instance;
 }
+
+internal struct EmptyStruct
+{
+    
+}

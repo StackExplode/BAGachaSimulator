@@ -14,9 +14,9 @@ internal class AnalyzeStage
     protected ReadOnlyMemory<GachaResult> newResult;
     private int CoreNum { get; set; }
 
-    List<IAnalyzer> analyzers = new List<IAnalyzer>();
+    protected List<IAnalyzer> analyzers = new List<IAnalyzer>();
 
-    private T AddAnalyzer<T>(Action<T>? config, params object[] args) where T : IAnalyzer
+    protected T AddAnalyzer<T>(Action<T>? config, params object[] args) where T : IAnalyzer
     {
         var analyzer = (T)Activator.CreateInstance(typeof(T), args)!;
         config?.Invoke(analyzer);
@@ -24,15 +24,15 @@ internal class AnalyzeStage
         return analyzer;
     }
 
-    private T AddAnalyzer<T>(params object[] args) where T : IAnalyzer => AddAnalyzer<T>(null, args);
+    protected T AddAnalyzer<T>(params object[] args) where T : IAnalyzer => AddAnalyzer<T>(null, args);
 
-    private T AddAnalyzer<T>(T analyzer) where T : IAnalyzer
+    protected T AddAnalyzer<T>(T analyzer) where T : IAnalyzer
     {
         analyzers.Add(analyzer);
         return analyzer;
     }
 
-    private T AddAnalyzer<T>(T analyzer,string name,AnalyzeType type) where T : IAnalyzer
+    protected T AddAnalyzer<T>(T analyzer,string name,AnalyzeType type) where T : IAnalyzer
     {
         analyzer.AnalyzerName = name;
         analyzer.Class = type;
@@ -40,7 +40,7 @@ internal class AnalyzeStage
         return analyzer;
     }
 
-    private T AddAnalyzer<T>(T analyzer, AnalyzeType type) where T : IAnalyzer
+    protected T AddAnalyzer<T>(T analyzer, AnalyzeType type) where T : IAnalyzer
     {
         analyzer.Class = type;
         analyzers.Add(analyzer);
@@ -72,7 +72,7 @@ internal class AnalyzeStage
         }
     }
 
-    public void InitAnalyzers()
+    public virtual void InitAnalyzers()
     {
         var freq_gacha = AddAnalyzer(new IntFreqencyAnalyzer<GachaResult>(oldResult, newResult, x => x.GachaTotalCount), AnalyzeType.GachaCount);
 

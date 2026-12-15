@@ -62,4 +62,6 @@ enum AnalyzeType
     MesuPigStone,
     [Description("其他副产物")]
     Other,
+    [Description("自定义")]
+    UserDefined,
 }

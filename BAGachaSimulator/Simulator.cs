@@ -1,4 +1,6 @@
-﻿using BAGachaSimulator.Analyzer;
+﻿global using GachaResult = BAGachaSimulator.GachaResult<BAGachaSimulator.EmptyStruct>;
+global using WorkerData = BAGachaSimulator.WorkerData<BAGachaSimulator.EmptyStruct>;
+using BAGachaSimulator.Analyzer;
 using Fractions;
 using System;
 using System.Buffers;
@@ -19,9 +21,8 @@ internal class Simulator : IDisposable
     public static int HistoricalFesStudent { get; set; } = 8;
 
  
-    long maxCount;
-    int coreCount;
-
+    protected long maxCount;
+    protected int coreCount;
 
 
     public static int[] GachaRates;
@@ -32,7 +33,7 @@ internal class Simulator : IDisposable
 
     public static int[] SmallPittyRates_Fes;
 
-    static void BuildRates()
+    protected static void BuildRates()
     {
         var up1 = new Fraction(7, 1000);
         var up2 = new Fraction(23, 1000) / (HistoricalStar3Students + 1);
@@ -47,7 +48,7 @@ internal class Simulator : IDisposable
         SmallPittyRates = BuildProbabilityThresholds([pitty_up1, pitty_up2, pitty_star3]);
     }
 
-    static void BuildFesRates()
+    protected static void BuildFesRates()
     {
         var up1 = new Fraction(7, 1000);
         var up2 = new Fraction(9, 1000) / (HistoricalFesStudent + 1);
@@ -64,7 +65,7 @@ internal class Simulator : IDisposable
         SmallPittyRates_Fes = BuildProbabilityThresholds([pitty_up1, pitty_up2, pitty_fes_old, pitty_star3]);
     }
 
-    NativeArray<GachaResult> results;
+    protected NativeArray<GachaResult> results;
     public ReadOnlyMemory<GachaResult> Results => results.Memory;
 
     public Simulator(long maxCount, int coreCount)
@@ -140,7 +141,7 @@ internal class Simulator : IDisposable
     //        results[i] = default;
     //}
 
-    public async Task Simulate(GachaFunc gacha, GachaStopConditionFunc stopConditon)
+    public virtual async Task Simulate(GachaFunc gacha, GachaStopConditionFunc stopConditon)
     {
         BuildRates();
         BuildFesRates();
@@ -167,7 +168,7 @@ internal class Simulator : IDisposable
         });
     }
 
-    public Task Simulate(GachaFunc gacha, bool istwoup)
+    public virtual Task Simulate(GachaFunc gacha, bool istwoup)
     {
         return  Simulate(gacha, (ref WorkerData workerData, ref GachaResult result) => {
             if (result.Up1Count > 0 && (result.Up2Count > 0 || !istwoup))
@@ -178,6 +179,11 @@ internal class Simulator : IDisposable
             }
             return false;
         });
+    }
+
+    public virtual async Task Simulate()
+    {
+        throw new NotImplementedException("只允许继承它并重写它！");
     }
 
     public static GachaResult Gacha10Ren_Normal_Old(ref WorkerData data)
@@ -477,7 +483,7 @@ internal class Simulator : IDisposable
     ~Simulator() => results?.Dispose();
 }
 
-struct GachaResult
+struct GachaResult<T>
 {
     public int Up1AppearLast = 0;
     public int Up1Count = 0;
@@ -488,6 +494,8 @@ struct GachaResult
     public int Star2Count = 0;
     public int Star1Count = 0;
     public int GachaTotalCount = 0;
+
+    public T? ExtraData;
 
     public int LastPollSwapPoint = -1;
 
@@ -548,6 +556,8 @@ struct GachaResult
             cnt += 10;
         if (totalGacha >= 310)
             cnt += 20;
+        if (totalGacha > 400)
+            cnt += (totalGacha - 400) / 10;
         return cnt;
     }
 
@@ -578,12 +588,13 @@ struct GachaResult
     }
 }
 
-struct WorkerData
+struct WorkerData<T>
 {
     public Random random { get; set; } = Random.Shared;
     public int GachaCount = 0;
     public int PittyCount = 0;
     public bool IsFirstUp2 = true;
+    public T? ExtraData;
 
     public WorkerData()
     {
