@@ -7,10 +7,11 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace BAGachaSimulator;
-internal static class Extenders
+public static class Extenders
 {
     public static void ClearEventHandlers(
         this Control control,
@@ -127,5 +128,34 @@ internal static class Extenders
             return (val / 1_000.0).ToString(format) + "K";
         else
             return val.ToString(format);
+    }
+
+    public static void ReplacePlaceholders(
+    this RichTextBox rtb,
+    IReadOnlyDictionary<string, string> values)
+    {
+        string pattern = @"%[^%]+%";
+
+        var matches = Regex.Matches(rtb.Text, pattern);
+
+        rtb.SuspendLayout();
+
+        try
+        {
+            for (int i = matches.Count - 1; i >= 0; i--)
+            {
+                var match = matches[i];
+
+                if (!values.TryGetValue(match.Value, out var replacement))
+                    continue;
+
+                rtb.Select(match.Index, match.Length);
+                rtb.SelectedText = replacement ?? "";
+            }
+        }
+        finally
+        {
+            rtb.ResumeLayout();
+        }
     }
 }

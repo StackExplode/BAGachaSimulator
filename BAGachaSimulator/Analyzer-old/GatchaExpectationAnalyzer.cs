@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.Analyzer_old;
 
+[Obsolete("废弃！", true)]
 internal class GatchaExpectationAnalyzer : AnalyzerBase
 {
     public override string Name => "出货期望抽数(原始)";

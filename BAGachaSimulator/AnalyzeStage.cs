@@ -47,13 +47,12 @@ internal class AnalyzeStage
         return analyzer;
     }
 
-
-    public AnalyzeStage(TableManager table, ReadOnlyMemory<GachaResult> oldResult, ReadOnlyMemory<GachaResult> newResult,int coteNum)
+    public void InitData(TableManager table, ReadOnlyMemory<GachaResult> oldResult, ReadOnlyMemory<GachaResult> newResult,int coreNum)
     {
         this.table = table;
         this.oldResult = oldResult;
         this.newResult = newResult;
-        this.CoreNum = coteNum;
+        this.CoreNum = coreNum;
     }
 
     public async Task Analyze()

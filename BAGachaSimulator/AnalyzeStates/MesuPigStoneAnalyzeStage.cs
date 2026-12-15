@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.AnalyzeStates;
 
+[Obsolete("废弃！", true)]
 internal class MesuPigStoneAnalyzeStage : AnalyzeStageBase
 {
     public override string Name => "母猪石分析";

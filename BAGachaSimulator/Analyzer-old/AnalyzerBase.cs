@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using BAGachaSimulator;
 
 namespace BAGachaSimulator.Analyzer_old;
+
+[Obsolete("废弃！")]
 internal abstract class AnalyzerBase
 {
     protected ReadOnlyMemory<GachaResult>  oldSamples;

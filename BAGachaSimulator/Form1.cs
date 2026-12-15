@@ -3,6 +3,7 @@ using BAGachaSimulator.Analyzer_old;
 using BAGachaSimulator.AnalyzeStates;
 using ScottPlot;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace BAGachaSimulator
 {
@@ -10,8 +11,6 @@ namespace BAGachaSimulator
     {
         TableManager tableManager;
         Plotter plotter;
-
-
 
         public Form1()
         {
@@ -24,7 +23,8 @@ namespace BAGachaSimulator
             tableManager.RowAnalyzeButtonClick += TableManager_RowAnalyzeButtonClick;
             cmb_analyze.BindEnum<AnalyzeType>();
             cmb_analyze.SelectedIndexChanged += Cmb_analyze_SelectedIndexChanged;
-
+            Scripter.BindCombobox(cmb_script, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts/simulator"));
+            Scripter.BindCombobox(cmb_stage, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts/stage"));
         }
 
         private void Cmb_analyze_SelectedIndexChanged(object? sender, EventArgs e)
@@ -71,8 +71,9 @@ namespace BAGachaSimulator
             tm.AddRow("ccc", 5, 5);
         }
 
-        string fname_old, fname_new;
-        async Task PerformSim(int type)
+        string? fname_old, fname_new;
+        long import_len = 0;
+        async Task PerformSim(int type,long maxCount,int cores)
         {
             GachaFunc fun1 = null, fun2 = null;
             bool istwo = false;
@@ -101,7 +102,23 @@ namespace BAGachaSimulator
             }
             else if (type == 5)
             {
-                throw new NotImplementedException("该功能仍在研发中");
+                string? scriptfile = cmb_script.SelectedValue as string;
+                if(string.IsNullOrEmpty(scriptfile) || !File.Exists(scriptfile))
+                {
+                    throw new Exception("请选择有效的脚本文件！");
+                }
+                Scripter scripter = new Scripter( [scriptfile], "UserSim");
+                lbl_status.Text = "正在编译用户抽卡脚本...";
+                scripter.CompileScript();
+                sim_old = scripter.CreateObject<Simulator>("UserSimulator_Old",maxCount,cores);
+                sim_new = scripter.CreateObject<Simulator>("UserSimulator_New",maxCount,cores);
+                bool p = Simulator.InputParams();
+                if (!p)
+                    throw new TaskCanceledException("用户不肯输入参数，取消模拟！");
+                lbl_status.Text = "正在模拟旧抽卡机制...";
+                await sim_old.Simulate();
+                lbl_status.Text = "正在模拟新抽卡机制...";
+                await sim_new.Simulate();
             }
             else if (type == 6)
             {
@@ -109,14 +126,12 @@ namespace BAGachaSimulator
                 {
                     throw new Exception("你必须先导入数据！");
                 }
+                sim_old = new Simulator(import_len, cores);
+                sim_new = new Simulator(import_len, cores);
                 lbl_status.Text = "正在导入旧抽卡机制数据...";
                 await sim_old.ImportFromFile(fname_old);
                 lbl_status.Text = "正在导入新抽卡机制数据...";
                 await sim_new.ImportFromFile(fname_new);
-                if (sim_old.Results.Length != sim_new.Results.Length)
-                {
-                    throw new Exception("导入的新旧机制数据长度不一致！分析结果将失去意义。");
-                }
             }
         }
 
@@ -129,16 +144,6 @@ namespace BAGachaSimulator
             {
                 groupBox1.Enabled = cmb_analyze.Enabled = false;
                 dataGridView1.Rows.Clear();
-
-                long maxCount = long.Parse(this.txt_tcnt.Text) * 10000;
-                int cores = int.Parse(this.txt_cores.Text);
-
-                sim_old?.Dispose();
-                sim_new?.Dispose();
-                GC.Collect();
-
-                sim_old = new Simulator(maxCount, cores);
-                sim_new = new Simulator(maxCount, cores);
 
                 int t = 0;
                 if (chk_import.Checked)
@@ -154,16 +159,42 @@ namespace BAGachaSimulator
                         }
                     }
                 }
-                await PerformSim(t);
+
+                long maxCount = long.Parse(this.txt_tcnt.Text) * 10000;
+                int cores = int.Parse(this.txt_cores.Text);
+
+                sim_old?.Dispose();
+                sim_new?.Dispose();
+                GC.Collect();
+
+                if (t < 5)
+                {
+                    sim_old = new Simulator(maxCount, cores);
+                    sim_new = new Simulator(maxCount, cores);
+                }
+                
+                
+                await PerformSim(t, maxCount, cores);
 
                 lbl_status.Text = "正在分析数据...";
 
                 if (chk_stage.Checked)
                 {
-                    throw new NotImplementedException("该功能尚未实现！");
+                    string[] afiles = Directory.GetFiles("scripts/analyzer", "*.cs", SearchOption.TopDirectoryOnly);
+
+                    string? sfile = cmb_stage.SelectedValue as string;
+                    if (string.IsNullOrEmpty(sfile) || !File.Exists(sfile))
+                    {
+                        throw new Exception("请选择有效的脚本文件！");
+                    }
+                    Scripter stage_script = new Scripter([..afiles, sfile ], "UserStage");
+                    stage_script.CompileScript();
+                    stage = stage_script.CreateObject<AnalyzeStage>("UserAnalyzeStage");
                 }
                 else
-                    stage = new AnalyzeStage(tableManager, sim_old.Results, sim_new.Results, cores);
+                    stage = new AnalyzeStage();
+
+                stage.InitData(tableManager, sim_old.Results, sim_new.Results, cores);
 
                 stage.InitAnalyzers();
                 await stage.Analyze();
@@ -172,7 +203,8 @@ namespace BAGachaSimulator
             }
             catch (Exception ex)
             {
-                //ToDO
+                fm_error fm = new fm_error(ex.ToString());
+                fm.ShowDialog(this);
             }
             finally
             {
@@ -214,17 +246,54 @@ namespace BAGachaSimulator
             {
                 fname_new = ofd.FileName;
             }
+            var reader = File.OpenText(fname_old);
+            long len1 = long.Parse(reader.ReadLine() ?? "0");
+            reader.Close();
+
+            reader = File.OpenText(fname_new);
+            long len2 = long.Parse(reader.ReadLine() ?? "0");
+            reader.Close();
+
+            if (len1 != len2)
+            {
+                MessageBox.Show("导入的新旧机制数据长度不一致！分析结果将失去意义！");
+                fname_old = fname_new = null;
+            }
+            import_len = len1;
+
             lbl_import.Text = "已选择导入文件，等待开始分析";
         }
 
-        private void button3_Click(object sender, EventArgs e)
+        private async void button3_Click(object sender, EventArgs e)
         {
             if(sim_new is null || sim_old is null || sim_new.Results.Length == 0 || sim_old.Results.Length == 0)
             {
                 MessageBox.Show("没有数据可以导出，请先运行模拟！");
                 return;
             }
-            long total_len = sim_new.Results.Length * 2 * sizeof(GachaResult);
+            long total_len = sim_new.Results.Length * Unsafe.SizeOf<GachaResult>();
+            string s = $"导出数据将会生成2个合计约 {total_len / 1024 / 1024} MB 的文件，每个文件{sim_new.Results.Length}条记录，是否继续？";
+            var dr = MessageBox.Show(s, "导出数据", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (dr != DialogResult.Yes)
+                return;
+            groupBox1.Enabled = cmb_analyze.Enabled = false;
+            SaveFileDialog sf = new SaveFileDialog();
+            sf.Filter = "CSV文件|*.csv|所有文件|*.*";
+            sf.Title = "选择旧抽卡机制数据导出文件";
+            if (sf.ShowDialog() == DialogResult.OK)
+            {
+                lbl_status.Text = "正在导出旧机制数据...";
+                await sim_old.OutportToFile(sf.FileName);
+            }
+            sf.Title = "选择新抽卡机制数据导出文件";
+            if (sf.ShowDialog() == DialogResult.OK)
+            {
+                lbl_status.Text = "正在导出新机制数据...";
+                await sim_new.OutportToFile(sf.FileName);
+            }
+            MessageBox.Show("导出完成！");
+            lbl_status.Text = "就绪";
+            groupBox1.Enabled = cmb_analyze.Enabled = true;
         }
     }
 }

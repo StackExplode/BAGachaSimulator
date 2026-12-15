@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.Analyzer_old;
 
+[Obsolete("废弃！", true)]
 internal class MesuPigStoneAnalyzer : AnalyzerBase
 {
     MyDictionary<int, double> Y_old, Y_new;

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.AnalyzeStates;
 
+[Obsolete("废弃！", true)]
 internal class GachaAnalyzeStage : AnalyzeStageBase
 {
     public override string Name => "抽卡分析";

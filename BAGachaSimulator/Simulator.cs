@@ -1,12 +1,12 @@
-﻿global using GachaResult = BAGachaSimulator.GachaResult<BAGachaSimulator.EmptyStruct>;
-global using WorkerData = BAGachaSimulator.WorkerData<BAGachaSimulator.EmptyStruct>;
-using BAGachaSimulator.Analyzer;
+﻿using BAGachaSimulator.Analyzer;
 using Fractions;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using static SkiaSharp.HarfBuzz.SKShaper;
@@ -15,6 +15,7 @@ using static SkiaSharp.HarfBuzz.SKShaper;
 namespace BAGachaSimulator;
 internal delegate GachaResult GachaFunc(ref WorkerData data);
 internal delegate bool GachaStopConditionFunc(ref WorkerData data,ref GachaResult result);
+
 internal class Simulator : IDisposable
 {
     public static int HistoricalStar3Students { get; set; } = 100;
@@ -68,10 +69,22 @@ internal class Simulator : IDisposable
     protected NativeArray<GachaResult> results;
     public ReadOnlyMemory<GachaResult> Results => results.Memory;
 
+
+    protected static (string message, string[] default_vals)? RequestParams { get; set; } = null;
+    protected static string[]? Params;
+    public static bool InputParams()
+    {
+        if(RequestParams is null)
+            return true;
+        Params = InputForm.Show("请输入参数", RequestParams.Value.message, RequestParams.Value.default_vals);
+        return Params != null;
+    }
+
     public Simulator(long maxCount, int coreCount)
     {
         this.maxCount = maxCount;
         this.coreCount = coreCount;
+        RequestParams = null;
         results = new NativeArray<GachaResult>(maxCount);
     }
 
@@ -152,6 +165,9 @@ internal class Simulator : IDisposable
                 (i) =>
                 {
                     WorkerData workerData = new WorkerData();
+                    if(IsOverrided(Alloc_WorkerData_Extradata))
+                        workerData.ExtraDataHandle = GCHandle.Alloc(Alloc_WorkerData_Extradata(i, ref workerData), GCHandleType.Normal);
+
                     ref var result = ref results[i];
                     while (true)
                     {
@@ -163,7 +179,7 @@ internal class Simulator : IDisposable
                             break;
 
                     }
-                    
+                    workerData.ExtraDataHandle?.Free();
                 });
         });
     }
@@ -181,7 +197,7 @@ internal class Simulator : IDisposable
         });
     }
 
-    public virtual async Task Simulate()
+    public virtual Task Simulate()
     {
         throw new NotImplementedException("只允许继承它并重写它！");
     }
@@ -419,6 +435,7 @@ internal class Simulator : IDisposable
             using (var sw = new StreamWriter(fs, Encoding.UTF8))
             {
                 long i = 1;
+                sw.WriteLine(results.Length);
                 await sw.WriteLineAsync("No,Up1AppearLast,Up1Count,Up2Count,UpCharaShardFix,FesOtherCount,Star3Count,Star2Count,Star1Count,GachaTotalCount,LastPollSwapPoint");
                 foreach (var r in results)
                 {
@@ -438,7 +455,7 @@ internal class Simulator : IDisposable
                 string? line;
                 while ((line = await sr.ReadLineAsync()) != null)
                 {
-                    if (i == 0)
+                    if (i <= 1)
                     {
                         i++;
                         continue;
@@ -446,7 +463,7 @@ internal class Simulator : IDisposable
                     var parts = line.Split(spliter);
                     if (parts.Length < 11)
                         throw new Exception($"Invalid data format at line {i + 1}.");
-                    results[i] = new GachaResult
+                    results[i - 2] = new GachaResult
                     {
                         Up1AppearLast = int.Parse(parts[1]),
                         Up1Count = int.Parse(parts[2]),
@@ -479,12 +496,56 @@ internal class Simulator : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    static bool IsOverrided(Delegate a)
+    {
+        return a.Method.DeclaringType != typeof(Simulator);
+    }
+
+    bool need_free = false;
+    void _Alloc_Result_Extradata()
+    {
+        if(!IsOverrided(Alloc_Result_Extradata))
+            return;
+        Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = coreCount }, (i) =>
+        {
+            ref var r = ref results[i];
+            r.ExtraDataHandle = GCHandle.Alloc(Alloc_Result_Extradata(i, ref r), GCHandleType.Normal);
+        });
+        need_free = true;
+    }
+
+    protected virtual object Alloc_Result_Extradata(long i, ref GachaResult r)
+    {
+        return null;
+    }
+
+    protected virtual object Alloc_WorkerData_Extradata(long i, ref WorkerData w)
+    {
+        return null;
+    }
+
     // 关键连坐：哪怕没手动调 ClearData，只要 Simulator 离开作用域被回收，立刻强杀底层大内存
-    ~Simulator() => results?.Dispose();
+    ~Simulator()
+    {
+        if (need_free)
+        {
+            Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = coreCount }, (i) =>
+            {
+                ref var r = ref results[i];
+                if (r.ExtraDataHandle.HasValue)
+                {
+                    r.ExtraDataHandle.Value.Free();
+                    r.ExtraDataHandle = null;
+                }
+            });
+        }
+        ClearData();      
+    }
 }
 
-struct GachaResult<T>
+struct GachaResult
 {
+
     public int Up1AppearLast = 0;
     public int Up1Count = 0;
     public int Up2Count = 0;
@@ -495,12 +556,15 @@ struct GachaResult<T>
     public int Star1Count = 0;
     public int GachaTotalCount = 0;
 
-    public T? ExtraData;
+    public GCHandle? ExtraDataHandle;
+
+    public object? ExtraData => ExtraDataHandle?.Target;
 
     public int LastPollSwapPoint = -1;
 
     public GachaResult()
     {
+        
     }
 
     public void SwapPool(WorkerData workerData)
@@ -588,13 +652,14 @@ struct GachaResult<T>
     }
 }
 
-struct WorkerData<T>
+struct WorkerData
 {
     public Random random { get; set; } = Random.Shared;
     public int GachaCount = 0;
     public int PittyCount = 0;
     public bool IsFirstUp2 = true;
-    public T? ExtraData;
+    public GCHandle? ExtraDataHandle;
+    public object? ExtraData => ExtraDataHandle?.Target;
 
     public WorkerData()
     {

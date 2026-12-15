@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 namespace BAGachaSimulator.AnalyzeStates;
 
+[Obsolete("废弃！",true)]
 internal abstract class AnalyzeStageBase
 {
 
